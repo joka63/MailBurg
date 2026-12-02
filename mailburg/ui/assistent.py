@@ -676,13 +676,7 @@ class ArchivSeite(QWizardPage):
             self, "Ordner für das Archiv", self.pfad.text()
         )
         if gewaehlt:
-            ziel = Path(gewaehlt)
-            # Wer einen leeren Ordner wählt, meint ihn selbst. Wer sein
-            # Benutzerverzeichnis wählt, meint das sicher nicht - dort
-            # kommt ein Unterordner hinein.
-            if ziel == Path.home() or any(ziel.iterdir()):
-                ziel = ziel / orte.VORGABENAME
-            self.pfad.setText(str(ziel))
+            self.pfad.setText(str(orte.zielordner(Path(gewaehlt))))
 
     @staticmethod
     def _archivname(ziel: Path) -> str:
