@@ -9,7 +9,7 @@ Für NixOS Unstable siehe [nixos-unstable/nix/INSTALL.md](https://github.com/jok
 
 ## Voraussetzungen
 
-- NixOS 26.05 (die aktuelle stabile NixOS-Version)
+- NixOS 26.11 (die aktuelle stabile NixOS-Version)
 - Experimentelle Features in `/etc/nixos/configuration.nix` aktivieren
 - Direnv, um die Entwicklungsumgebung automatisch beim Wechsel in das MailBurg-Verzeichnis zu laden (optional)
 
@@ -27,19 +27,19 @@ Hierfür folgendes in `/etc/nixos/configuration.nix` eintragen:
 Folgendes Kommando startet den Download aller benötigten Pakete und dann die MailBurg-GUI, ohne sie dauerhaft zu installieren. 
 
 ```bash
-nix run github:joka63/MailBurg/nixos-26.05
+nix run github:joka63/MailBurg/nixos-26.11
 ```
 
 Nach dem Beenden der GUI liegen die Pakete noch im Nix-Store (`/nix/store`), 
 können aber nicht mehr direkt aufgerufen werden. Sie bleiben im Nix-Store, 
-so dass der nächste Aufruf von `nix run github:joka63/MailBurg/nixos-26.05` schneller ist.
+so dass der nächste Aufruf von `nix run github:joka63/MailBurg/nixos-26.11` schneller ist.
 Die nächste Nix-Garbage-Collection löscht die Pakete wieder aus dem Nix-Store,
 
 
 ### Paket dauerhaft ins Profil installieren
 
 ```bash
-nix profile install github:joka63/MailBurg/nixos-26.05
+nix profile install github:joka63/MailBurg/nixos-26.11
 ```
 
 Danach stehen die Kommandos `mailburg` und `mailburg-gui` im Profil des aufrufenden Nutzers zur Verfügung.
@@ -54,7 +54,7 @@ In eine NixOS-Flake übernehmen (`environment.systemPackages`)
 
 ```nix
 {
-  inputs.mailburg.url = "github:joka63/MailBurg/nixos-26.05";
+  inputs.mailburg.url = "github:joka63/MailBurg/nixos-26.11";
 
   outputs = { self, nixpkgs, mailburg, ... }:
   let
@@ -82,7 +82,7 @@ Im ersten Schritt das MailBurg-Repository klonen:
 ```bash
 git clone https://github.com/joka63/MailBurg.git
 cd MailBurg
-git switch nixos-26.05
+git switch nixos-26.11
 direnv allow # optional, falls direnv installiert ist
 ``` 
 
