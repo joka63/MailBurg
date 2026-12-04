@@ -16,3 +16,11 @@ build/
 dist/
 *.deb
 *.AppImage
+
+# IDEs
+.idea/
+.vscode/
+
+# Für Nix Entwicklungsumgebungen
+## direnv/nix-direnv: lokaler Cache der Devshell, maschinenspezifisch
+.direnv/
