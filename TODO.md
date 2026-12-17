@@ -210,6 +210,156 @@ Test.**
   fallen könnte« – war besser als meine: Ich hatte auf die Umwege
   verwiesen und übersehen, wie das Ergebnis beim Anwender aussieht.
 
+### Nur noch die rechte Spalte wechselt (2026-12-03, abends)
+
+- [x] **Jeder Klick lud die ganze Seite neu – das war die Wurzel von
+  allem.** Stephan: *»Das sieht dann jedes mal aus wie ein
+  Sekundenbruchteil aus- und wieder angeschaltet und das ist nicht
+  augenfreundlich und sieht nicht professionell aus!«*
+
+  Maßstab ist MailStore, das die Mitarbeiter parallel nutzen: *»Die
+  linke Seite bleibt an der Position stehen … und das Fenster auf
+  der rechten Seite ist fix.«* Genau so verhält sich die
+  Weboberfläche jetzt: Beim Klick wird nur die `.vorschau`
+  ausgetauscht, links wird nichts angefasst.
+
+  **Die Links bleiben echte Links.** Strg-Klick, Mittelklick,
+  Umschalt, kein JavaScript, Fehler beim Holen oder eine abgelaufene
+  Anmeldung – jedes Mal die volle Seite wie bisher. Abgefangen wird
+  nur der schlichte Linksklick.
+
+- [x] **Zwei Folgefehler, beide vorher unsichtbar.** Der Vorschau
+  fehlte `position: sticky` (seit es sie gibt), und der Browser
+  übertrug ihre Rollposition von der vorigen Mail auf die neue.
+  Beides fiel erst auf, als die Liste stehenblieb. *Eine Korrektur,
+  die einen Mangel aufdeckt, hat ihn nicht verursacht – aber für den
+  Anwender sieht es genauso aus.*
+
+- [x] **Der Testtreiber prüft das Skript durch Ausführen**, 17 Fälle
+  mit `node`. Neu geschrieben statt geflickt – und dabei fiel ein
+  Fehler im Treiber selbst auf: Einem Attrappen-Element fehlte eine
+  Methode, prompt meldete ein Fall 0 statt 1.
+
+### Die Trefferliste sprang beim Öffnen eines Anhangs nach oben (2026-12-03)
+
+- [x] **Dem Anhang-Link fehlte `download`.** Stephan: *»wenn ich dann
+  auf die rechte Seite klicke, weil dort eine pdf drin ist, die öffnen
+  möchte, dann scrollt die linke Leiste wieder ganz nach oben«* – bei
+  595.000 Mails und fünfzig Treffern je Seite sucht man seine Stelle
+  danach von Hand wieder.
+
+  Der Browser hielt den Link für eine Navigation: Er verließ die
+  Seite, fragte den Anhang ab, bekam `Content-Disposition:
+  attachment` und lud doch nur herunter. **Die Reise war umsonst,
+  aber die Seite war durch sie hindurch.**
+
+  *Dass es so gemeint war, stand im eigenen Skript:* Es zeigt
+  »MailBurg sucht …« bei jedem Klick auf einen eigenen Link, **außer
+  bei einem mit `download`**. Die Ausnahme war vorgesehen, die
+  Anhänge haben das Attribut nur nie bekommen – weshalb der Hinweis
+  dort auch unnötig aufblitzte.
+
+  **An der Funktion ändert sich nichts:** Ein Anhang kommt ohnehin
+  immer als Download, der Dienst setzt `attachment` und
+  `application/octet-stream`.
+
+- [x] **Und der Klick auf einen Treffer hält jetzt auch die Stelle –
+  genau.** Stephans Begründung, warum eine Sprungmarke allein nicht
+  reicht: *»Ich suche von einen Kunden eine Mail, finde aber bei der
+  Suche 40 Mails, dann möchte ich auf der linken Seite immer sehen in
+  welcher Mail ich mich befinde um dann die nächste zu nehmen und so
+  chronologisch vorzugehen!«* Wer so arbeitet, braucht die Nachbarn
+  in **beide** Richtungen; eine Marke zöge den Treffer nach oben.
+
+  **Zwei Lagen:** ohne JavaScript die Sprungmarke, mit JavaScript die
+  genaue Stelle aus `sessionStorage`. Ein Browser ohne Skripte
+  verliert die Genauigkeit, nicht die Funktion.
+
+  **Die Begründung hat einen zweiten Mangel mitgefunden:** Wer den
+  untersten sichtbaren Treffer anklickt, bekommt ihn mit der genauen
+  Stelle zwar zurück – aber halb abgeschnitten, und die Markierung
+  sieht man nicht. Das Skript rückt ihn deshalb hinterher ins Bild,
+  mit `block: "nearest"`. *Nach dem Was zu fragen hätte »ja, exakt«
+  ergeben; nach dem Warum zu fragen hat mehr gefunden.*
+
+  Geprüft wird das Skript durch **Ausführen** (`node`), nicht durch
+  Suchen im HTML – `tests/skript_ausfuehren.js`.
+
+- [x] **»Als Datei speichern (.eml)« hatte denselben Mangel**, an
+  beiden Stellen, an denen der Knopf steht. **Nicht** dagegen »Im
+  Mailprogramm öffnen«: Der liefert absichtlich `inline` aus, damit
+  das Betriebssystem die Mail an Outlook oder Thunderbird übergibt –
+  ein `download` hätte dort genau den Zweck zerstört. *Eine pauschale
+  Korrektur hätte eine Funktion kaputtgemacht, um eine andere zu
+  reparieren.*
+
+- [x] **Nur die Weboberfläche ist betroffen.** Stephan: *»Das ist
+  aber nur bei der Browser-Lösung so.«* Im Fenster ist die
+  Trefferliste ein Qt-Element, das seine Stelle behält. Das ist
+  zugleich der Maßstab: Wer beide Fassungen benutzt, erwartet im
+  Browser, was er im Fenster kennt.
+
+- [x] **Die Rückfrage hat die Korrektur gerettet.** Stephans erste
+  Beschreibung war mehrdeutig; ich habe gesagt, wie ich sie verstehe,
+  statt loszubauen. Die Antwort nannte einen anderen Ablauf als den
+  angenommenen – beim Raten hätte ich nur die Trefferzeilen angefasst
+  und den Anhang-Link übersehen, also genau die Stelle, um die es
+  ging.
+
+### Die Trefferliste war nicht mehr sortiert (2026-12-03)
+
+- [x] **Ein Regressionsfehler der 1.9.0, zwei Tage im Betrieb
+  unbemerkt.** Stephan: *»Warum sind bei der Suche die Mails nicht
+  mehr chronologisch aufgeführt?«* Nachgesehen: von 595.701 Mails
+  hatten **221** ein Sortierdatum – genau die, die nach der
+  Aktualisierung neu hereinkamen.
+
+  **Die Ursache hängt an einer Eigenheit von Pythons `sqlite3`:** Es
+  eröffnet eine Transaktion nur vor `INSERT`, `UPDATE` und `DELETE`,
+  nicht vor DDL. Nachgestellt – nach `ALTER TABLE` ist
+  `in_transaction` falsch, nach dem `UPDATE` wahr. Die Spalte war also
+  festgeschrieben, während das Füllen noch lief; der Dienstneustart am
+  01.12. fiel in dieses Fenster und rollte nur das Füllen zurück.
+
+  **Und die Prüfung sah auf die Spalte, nicht auf ihren Inhalt.** Die
+  war da, also lief das Füllen nie wieder an. Ein einmaliger Abbruch
+  war endgültig – ohne Fehlermeldung, ohne zweite Chance.
+
+  **Behoben über einen Vermerk, der in derselben Transaktion
+  entsteht:** Bricht es ab, ist auch die Spalte wieder weg und alles
+  läuft erneut. *Der Vermerk, nicht die Spalte, ist das Zeugnis.*
+
+  **Nachgefüllt am selben Abend**, mit angehaltenem Dienst:
+  `(595702, 591645) 194 Sekunden`. Das ist die ehrliche Zahl für
+  dieselbe Arbeit, die am 01.12. wie ein Hänger aussah – sie ersetzt
+  die 0,7 Sekunden aus dem Spielzeugdatensatz. *Die Lehre war nie
+  »keine Zahlen nennen«, sondern »keine Zahlen aus Daten, die nicht
+  aussehen wie die Wirklichkeit«.*
+
+  **4.057 Mails blieben ohne Sortierdatum**, und das ist richtig: Sie
+  tragen keine `Date:`-Kopfzeile. Nebenbei belegen sie am Objekt,
+  warum der Vermerk nötig ist – eine Prüfung auf »ist die Spalte
+  leer?« fände bei jedem Start 4.057 offene Zeilen und würfe das
+  194-Sekunden-`UPDATE` wieder an.
+
+  **Was daraus zu lernen war:** Eine Migration, die Minuten dauert,
+  muss den Abbruch als Normalfall einplanen – nicht als Ausnahme.
+  Niemand wird minutenlang vor einem scheinbar hängenden Server
+  warten, ohne irgendwann Strg-C zu drücken; dass er es tut, ist
+  vorhersehbar und gehört in den Entwurf.
+
+  **Und dass die Prüfung diesmal eine Messung war**, keine
+  Code-Lektüre. Zwei Zahlen aus der laufenden Datenbank –
+  `COUNT(*)` und `COUNT(sortdatum)` – klärten in einem Zug, was aus
+  dem Quelltext heraus nicht zu sehen war. Dieselbe Lehre wie am
+  02.12., nur einen Tag später angewandt statt vier Wochen.
+
+- [x] **Nebenbefund: Eine gescheiterte Indexprüfung ließ die Datenbank
+  offen.** Wirft das Einrichten, gibt es kein Objekt mehr, an dem
+  jemand `close()` rufen könnte. Unter Windows ist eine offene
+  SQLite-Datei gesperrt – aus dieser Ecke kamen die `WinError 32` beim
+  Aufräumen der Testordner.
+
 ### Aus dem Einrichten auf dem Firmenserver (2026-12-01)
 
 Die 1.9.0 ging am Vormittag heraus, mittags wurde sie auf dem

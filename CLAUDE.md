@@ -3,6 +3,391 @@
 Landkarte des Repositorys. Ergänzt [README.md](README.md) und
 [TODO.md](TODO.md), wiederholt sie nicht.
 
+## Hier war Schluss (Stand 2026-12-03, Donnerstag) – zwei Befunde aus dem Betrieb
+
+### Nachmittags: die Trefferliste sprang beim Öffnen eines Anhangs nach oben
+
+Stephans erste Fassung des Befundes war mehrdeutig – *»wenn man auf
+der rechten Seite reinklickt«* –, und ich habe gesagt, dass ich sie so
+verstehe: einen Treffer anklicken. **Das war falsch**, und nachgefragt
+kam der eigentliche Ablauf:
+
+> wenn ich etwas runter scrolle und dann auf eine Mail links klicke,
+> dann sieht man das rechts und wenn ich dann auf die rechte Seite
+> klicke, weil dort eine pdf drin ist, die öffnen möchte, dann scrollt
+> die linke Leiste wieder ganz nach oben
+
+*Die Rückfrage hat fünf Minuten gekostet und eine falsche Korrektur
+verhindert.* Beim Raten hätte ich nur die Trefferzeilen angefasst und
+den Anhang-Link übersehen – also genau die Stelle, die Stephan meinte.
+
+**Die Ursache:** Dem Anhang-Link fehlte `download`. Der Browser hielt
+ihn für eine Navigation, verließ die Seite, bekam
+`Content-Disposition: attachment` und lud doch nur herunter. Die Reise
+war umsonst, aber die Seite war durch sie hindurch.
+
+**Der Beleg, dass es so gemeint war, stand im eigenen Code:** Das
+Skript des Rahmens schaltet den Hinweis »MailBurg sucht …« bei jedem
+Klick auf einen eigenen Link ein – `!a.hasAttribute("download")`. Die
+Ausnahme war vorgesehen, die Anhänge haben das Attribut nur nie
+bekommen. Nebenbei blitzte der Suchhinweis deshalb bei jedem Anhang
+auf.
+
+**An der Funktion ändert das nichts.** `lesen.py` liefert jeden Anhang
+als `application/octet-stream` mit `attachment` aus, damit kein fremdes
+HTML im Kontext des Dienstes läuft. Der Browser lädt also sowieso
+herunter; `download` sagt ihm das nur vorher.
+
+Dazu bekam jede Trefferzeile eine Sprungmarke `#t-…`, auf die ihr
+eigener Link zeigt – damit hält auch der Klick auf einen Treffer die
+Stelle. Beides ohne JavaScript.
+
+**Und dann zeigte Stephans drittes Bildschirmfoto eine Stelle, die
+ich übersehen hatte:** den Knopf »Als Datei speichern (.eml)«. Derselbe
+Mangel, und er steht an zwei Orten – unter der Mail und oben in der
+Werkzeugleiste. *Genau das Muster, das in diesem Projekt schon
+mehrfach auseinandergelaufen ist: das Wappen, der doppelt geöffnete
+Anhang, die AppStream-Datei, PySide6 in den Abhängigkeiten.*
+
+**Aber nicht pauschal.** Die drei Knöpfe sehen verwandt aus und sind
+es nicht:
+
+| Knopf | `lesen.py` sendet | `download`? |
+|---|---|---|
+| Als Datei speichern (.eml) | `attachment` | ja |
+| Im Mailprogramm öffnen | `inline` | **nein** |
+| Ganze Seite | HTML | nein |
+
+»Im Mailprogramm öffnen« liefert absichtlich `inline` aus, damit der
+Browser die Nachricht dem Betriebssystem überlässt – und das ist das
+eingerichtete Mailprogramm. Ein `download` dort hätte dem Knopf genau
+seinen Zweck genommen. **Eine pauschale Korrektur hätte eine
+Funktion zerstört, um eine andere zu reparieren**; deshalb steht die
+Unterscheidung jetzt in einem Test und nicht nur in einem Kommentar.
+
+Die Werkzeugleiste nimmt dafür ein freiwilliges fünftes Feld. Alte
+Vier-Tupel bleiben gültig – auch das geprüft, denn die Leiste wird
+von fünf Seiten aufgerufen.
+
+### Abends: alle drei Befunde hatten dieselbe Wurzel
+
+Nach dem Einspielen der 1.9.4 auf dem Firmenserver kamen zwei
+weitere Meldungen, und beide waren Folgen der ersten Korrektur:
+
+1. *»Die linke Leiste funktioniert jetzt, aber die Mail wird rechts
+   nicht angezeigt!«* – der Vorschau fehlte `position: sticky`, seit
+   es sie gibt. Die Postfachspalte daneben hatte es von Anfang an.
+2. *»Man muss bei jeder Mail mit der Maus auf der rechten Seite nach
+   oben gehen!«* – der Browser überträgt die Rollposition der
+   rechten Spalte von der vorigen Mail auf die neue.
+
+**Beide waren vorher unsichtbar**, weil die Seite bei jedem Klick an
+den Anfang sprang. Erst dadurch, dass die Liste stehenblieb, traten
+sie hervor. *Eine Korrektur, die einen Mangel aufdeckt, hat ihn
+nicht verursacht – aber für den Anwender sieht es genauso aus.*
+
+Dann der eigentliche Punkt:
+
+> Das sieht dann jedes mal aus wie ein Sekundenbruchteil aus- und
+> wieder angeschaltet und das ist nicht augenfreundlich und sieht
+> nicht professionell aus!
+
+**Damit war klar, dass die drei Flicken das Symptom behandelt
+hatten.** Die Wurzel ist, dass jeder Klick die ganze Seite neu lädt:
+
+| Befund | Ursache |
+|---|---|
+| Liste springt nach oben | Seite neu |
+| Vorschau außer Sicht | Seite neu |
+| Mail beginnt in der Mitte | Seite neu |
+| Flackern | Seite neu |
+
+Die ersten drei ließen sich einzeln flicken, das vierte nicht – kein
+Kniff macht einen Seitenneuaufbau unsichtbar.
+
+### Der Maßstab ist MailStore, und das gehört so
+
+Auf die Frage, was genau fehlt, kam nicht »Flackern weg«, sondern
+ein Vergleich:
+
+> Da ist es so, dass die linke Seite an der Position stehen bleibt
+> egal ob ich eine Mail von weiter oben oder unten nehme. Und das
+> "Fenster" auf der rechten Seite ist fix. Deshalb bewegt sich da
+> dann optisch nur im rechten Fenster etwas.
+
+**Das ist die Software, die die Mitarbeiter täglich benutzen.** Wer
+beide kennt, misst die eine an der anderen – und MailStore ist ein
+Programmfenster, in dem so etwas selbstverständlich ist.
+
+**Deshalb tauscht die Weboberfläche jetzt nur die rechte Spalte.**
+Beim Klick auf einen Treffer holt das Skript die Seite per `fetch`,
+schneidet die `.vorschau` heraus und ersetzt die vorhandene. Links
+wird gar nichts angefasst.
+
+Damit ist auch die Hälfte der Flicken von vorher überflüssig
+geworden – die gemerkte Scrollposition etwa greift nur noch, wenn
+jemand ohne JavaScript arbeitet oder die Seite neu lädt. Sie bleibt
+trotzdem: Sie ist die Grundlage, auf der der Austausch nur eine
+Verbesserung ist.
+
+**Was dabei nicht kaputtgehen durfte**, und jedes davon ist ein
+eigener ausgeführter Test:
+
+- Strg-Klick, Mittelklick und Umschalt-Klick öffnen weiterhin einen
+  neuen Tab beziehungsweise ein neues Fenster – mit der *ganzen*
+  Seite.
+- Ohne `fetch`, `DOMParser`, `history.pushState` oder `replaceWith`
+  greift das Skript gar nicht erst ein.
+- Scheitert der Austausch, wird navigiert. **Das deckt »Anmeldung
+  abgelaufen« mit ab:** Dann kommt die Anmeldeseite zurück, in der
+  es keine `.vorschau` gibt, und der Browser geht den gewöhnlichen
+  Weg dorthin, statt stumm stehenzubleiben.
+- Die Adresse kommt per `pushState` in den Verlauf; sonst zeigte ein
+  Neuladen etwas anderes als der Bildschirm.
+
+**Der Testtreiber ist dafür neu geschrieben worden, nicht
+geflickt.** Er prüft 17 Fälle durch Ausführen. Dabei fiel ein Fehler
+im Treiber selbst auf: Dem Attrappen-Element für `a.offen` fehlte
+`scrollIntoView`, und prompt meldete Fall 6 eine 0 statt einer 1.
+*Hätte ich die Ausgabe nur überflogen, wäre der Test stumm wertlos
+geworden.*
+
+Stephan hat alles am Firmenserver bestätigt, Strg-Klick
+eingeschlossen.
+
+### Nur die Weboberfläche, und das ist kein Zufall
+
+Stephan: *»Das ist aber nur bei der Browser-Lösung so, in meiner
+MailBurg-Installation hier auf dem Rechner ist das nicht so!«*
+
+Richtig, und der Grund benennt den Unterschied der beiden Fassungen:
+Im Fenster ist die Trefferliste ein Qt-Element, das seine Stelle
+behält. Im Browser ist jeder Klick eine neue Seite, und eine neue
+Seite beginnt oben.
+
+**Das ist zugleich der Maßstab.** Wer beide Fassungen benutzt,
+erwartet im Browser, was er im Fenster kennt.
+
+### Und die Begründung hat die Lösung geändert
+
+Auf die Frage, ob die Sprungmarke genügt, kam nicht »ja« oder
+»nein«, sondern der Arbeitsablauf dahinter:
+
+> Ich suche von einen Kunden eine Mail, finde aber bei der Suche 40
+> Mails, dann möchte ich auf der linken Seite immer sehen in welcher
+> Mail ich mich befinde um dann die nächste zu nehmen und so
+> chronologisch vorzugehen!
+
+**Damit war die Marke zu wenig** – sie zieht den Treffer nach oben,
+und die Mails davor sind weg. Wer eine Liste durchgeht, braucht die
+Nachbarn in beide Richtungen.
+
+**Und sie verriet einen zweiten Fall**, den ich sonst übersehen
+hätte: Wer den untersten sichtbaren Treffer anklickt, bekommt ihn
+mit der genauen Stelle zwar zurück – aber halb abgeschnitten am
+Rand, und die Markierung sieht man nicht. Dann ist »wo bin ich«
+wieder offen, obwohl die Liste stillstand. Deshalb rückt das Skript
+den gewählten Treffer hinterher ins Bild, mit `block: "nearest"`:
+Steht er schon da, geschieht gar nichts.
+
+*Nach dem Was zu fragen hätte »ja, exakt« ergeben. Nach dem Warum zu
+fragen hat einen zweiten Mangel mitgefunden.*
+
+### Zwei Lagen, und die untere trägt ohne Skript
+
+- **Ohne JavaScript:** die Sprungmarke `#t-…`. Der Treffer kommt
+  wenigstens ins Bild.
+- **Mit JavaScript:** die genaue Stelle aus `sessionStorage`, dazu
+  das Hineinrücken. Genauigkeit statt Funktion – ein Browser ohne
+  Skripte verliert nur die erste.
+
+`sessionStorage` und nicht `localStorage`: Zwei Fenster nebeneinander
+sind in einem Archiv der Normalfall, und das eine soll das andere
+nicht verschieben. Jeder Zugriff in `try` – in privaten Fenstern
+wirft schon das Lesen, und eine Stelle in einer Liste ist es nicht
+wert, dass daran eine Seite zerbricht.
+
+### Das Skript wird ausgeführt, nicht gelesen
+
+`tests/skript_ausfuehren.js` holt den Block aus der **gebauten**
+Seite – eine Kopie wäre beim nächsten Eingriff still veraltet – und
+lässt ihn in einem von Hand gebauten DOM laufen (kein jsdom; eine
+Fremdabhängigkeit für vierzig Zeilen Skript wäre unverhältnismäßig).
+`tests/test_stelle_bleibt.py` ruft ihn auf und prüft sieben Fälle.
+
+**Ob `sessionStorage.setItem` im Quelltext steht, sagt nichts
+darüber, ob es beim richtigen Klick aufgerufen wird.** Beide
+Gegenproben belegen das: ohne `scrollIntoView` zwei rote Tests, ohne
+die Einschränkung auf Treffer-Links einer.
+
+Node liegt auf allen drei CI-Läufern vor. Fehlt es, ist der Test
+übersprungen – und das steht dann auch da.
+
+**Geprüft am gerenderten HTML**, nicht nur an Tests: 27 Zeilen, alle
+mit passendem Sprungziel, keine doppelte Marke. Dabei fiel auf, dass
+die erste Messung »0 Anhang-Links« ergab – die gewählte Mail hatte
+gar keinen Anhang. *Eine Null, die wie ein Erfolg aussieht, ist der
+gefährlichste Messwert.*
+
+Werkzeug dafür im Notizordner: `trefferliste()` ist eine reine
+Funktion, Treffer rein, HTML raus. Für das Ansehen der Oberfläche
+braucht es **keinen** Webserver – was gut ist, weil `uvicorn` und
+`fastapi` auf diesem Rechner gar nicht installiert sind (daher auch
+die 96 übersprungenen Tests).
+
+### Vormittags: eine Migration, die beim Abbruch aufgibt
+
+**Ein Regressionsfehler meiner eigenen Änderung vom 01.12., zwei Tage
+im Produktivbetrieb unbemerkt.** Stephan mit einem Bildschirmfoto:
+*»Warum sind bei der Suche die Mails nicht mehr chronologisch
+aufgeführt?«*
+
+### Die Messung, die alles klärte – zwei Zahlen
+
+Die Trefferliste zeigte bei 24 Treffern ein Muster, das nach
+Einfügereihenfolge aussah: 02.12.2026, 30.11.2026, dann 14.10.2025,
+20.10.2025, 23.10.2025, 30.12.2025 … gruppenweise aufsteigend. Aus
+dem Quelltext war nichts zu sehen – `ORDER BY m.sortdatum DESC` stand
+richtig da, die Suchbedingung war richtig, die Migration richtig.
+
+**Statt weiter zu lesen, habe ich gemessen.** Ein Befehl an Stephan:
+
+```powershell
+python -c "import sqlite3; db=sqlite3.connect(r'…\index\….db'); print(db.execute('SELECT COUNT(*), COUNT(sortdatum) FROM messages').fetchone())"
+```
+
+Antwort: **595701, 221**. Von 595.701 Mails hatten 221 ein
+Sortierdatum – genau die, die nach der Aktualisierung neu
+hereinkamen. Der ganze Altbestand stand auf NULL, und dann zeigt
+SQLite die Einfügereihenfolge.
+
+*Dieselbe Lehre wie am 02.12., nur einen Tag später angewandt statt
+vier Wochen.*
+
+### Warum eine festgeschriebene Spalte eine leere Spalte sein kann
+
+Nachgestellt, nicht erinnert – 30 Zeilen in den Notizordner:
+
+```python
+db.execute("ALTER TABLE messages ADD COLUMN sortdatum TEXT")
+print(db.in_transaction)      # False
+db.execute("UPDATE messages SET sortdatum = date")
+print(db.in_transaction)      # True
+db.close()                    # ohne commit
+# Ergebnis: Spalte vorhanden, 0 von 5000 gefüllt
+```
+
+**Pythons `sqlite3` eröffnet eine Transaktion nur vor `INSERT`,
+`UPDATE` und `DELETE` – nicht vor DDL.** Die neue Spalte ist also
+schon festgeschrieben, während das Füllen noch läuft. Wird der
+Prozess in diesem Fenster beendet, rollt SQLite **nur das Füllen**
+zurück.
+
+Bei 7,26 GB ist dieses Fenster minutenlang offen. Am 01.12. sah die
+Migration auf dem Firmenserver wie ein Hänger aus – »timed out«,
+»database is locked« –, der Dienst wurde gestoppt, und damit war die
+Nachrüstung für immer halb erledigt.
+
+### Der eigentliche Konstruktionsfehler
+
+`_spalten_ergaenzen()` fragte »gibt es die Spalte?«. Die Antwort war
+ja, also lief das Füllen nie wieder an.
+
+**Ein einmaliger Abbruch war endgültig.** Ohne Fehlermeldung, ohne
+zweite Chance – nur eine Trefferliste in willkürlicher Ordnung, die
+niemand als Fehler erkennt, bis jemand genau hinsieht.
+
+**Behoben über eine Vermerktabelle `nachruestung`.** Spalte anlegen,
+füllen und vermerken liegen jetzt in einer Transaktion
+(`BEGIN IMMEDIATE`). Bricht es ab, ist auch die Spalte wieder weg und
+alles läuft beim nächsten Start erneut. *Der Vermerk, nicht die
+Spalte, ist das Zeugnis.*
+
+Drei Feinheiten, die dazugehören:
+
+- **`WHERE sortdatum IS NULL` im Nachfüllbefehl.** Wem die 1.9.0
+  durchlief, der hat gefüllte Spalten aber keinen Vermerk – bei ihm
+  greift der Befehl auf keine einzige Zeile zu. Ohne das `WHERE`
+  würde die Korrektur alle bestrafen, bei denen es geklappt hat.
+- **Nicht auf NULL prüfen statt auf den Vermerk.** `date` darf leer
+  sein; eine Mail ohne Datum behält auch nach dem Füllen NULL. Eine
+  NULL-Prüfung würde das volle `UPDATE` bei *jedem* Öffnen neu
+  anwerfen – aus einem einmal zu langen Start würde ein dauerhaft zu
+  langer.
+- **Ein neu angelegtes Archiv bekommt den Vermerk sofort.** Es
+  entsteht vollständig und braucht keine Nachrüstung; ohne Vermerk
+  hielte es sich bei jedem Öffnen für nachrüstbedürftig und holte
+  sich dafür eine Schreibsperre – auch dort, wo nur gelesen wird.
+  **Dieses Loch steckte in meiner ersten Fassung der Korrektur.**
+
+### Zwei Gegenproben, und die erste war wertlos
+
+Der erste Versuch: alter Code, neue Tests. **Rot – aber aus dem
+falschen Grund.** Die Tests scheiterten an fehlenden Namen
+(`_nachruesten`, `nachruestung`), nicht an falschem Verhalten. Das
+beweist nichts.
+
+Die richtige Gegenprobe dreht die *geprüfte Entscheidung* zurück und
+lässt alles andere stehen:
+
+```
+if not fehlt:   # GEGENPROBE: die alte Pruefung
+    continue
+```
+
+→ `AssertionError: 3 != 0` – genau Stephans Fehler. Und ohne
+`BEGIN IMMEDIATE` → `'sortdatum' unexpectedly found in {…}`.
+
+**Der zweite Test war anfangs auch zu schwach.** Er prüfte, ob beim
+Vermerk eine Transaktion offen ist – nach einem `UPDATE` ist sie das
+immer, auch ohne `BEGIN`. Er wäre grün geblieben. Jetzt prüft er, ob
+die **Spalte** nach dem Abbruch weg ist; nur das beweist, dass die
+Transaktion beides umfasste.
+
+### Was daraus als Regel folgt
+
+**Eine Migration, die Minuten dauert, muss den Abbruch als Normalfall
+einplanen – nicht als Ausnahme.** Niemand wartet minutenlang vor
+einem scheinbar hängenden Server, ohne irgendwann abzubrechen. Dass
+er es tut, ist vorhersehbar und gehört in den Entwurf, nicht in die
+Fehlersuche danach.
+
+### Nebenbefund aus einer ResourceWarning
+
+Wirft `_ensure_schema()`, blieb die Datenbankverbindung offen – es
+gab kein Objekt mehr, an dem jemand `close()` hätte rufen können.
+Betroffen: `IndexOutdated`, `SqliteZuAlt`, jede abgebrochene
+Nachrüstung. **Unter Windows ist eine offene SQLite-Datei gesperrt;
+aus dieser Ecke kamen die `WinError 32` beim Aufräumen der
+Testordner.** Jetzt schließt der Konstruktor sie, bevor er
+weiterwirft.
+
+### Der Firmenindex ist nachgefüllt – und liefert die Zahl, die fehlte
+
+Noch am selben Abend von Hand, mit angehaltenem Dienst:
+
+```
+(595702, 591645) 194 Sekunden
+```
+
+**194 Sekunden** – das ist die ehrliche Zahl für dieselbe Arbeit, die
+am 01.12. wie ein Hänger aussah. Sie ersetzt die 0,7 Sekunden aus dem
+Spielzeugdatensatz. *Die Lehre war nie »keine Zahlen nennen«, sondern
+»keine Zahlen aus Daten, die nicht aussehen wie die Wirklichkeit«.*
+
+**4.057 Mails blieben ohne Sortierdatum**, und das ist richtig so: Sie
+tragen keine `Date:`-Kopfzeile. Ein erfundenes Datum wäre in einem
+Archiv eine Verfälschung; dafür gibt es seit dem 27.11. einen eigenen
+Test.
+
+Nebenbei belegen sie eine Entwurfsentscheidung von heute Nachmittag
+am Objekt: Hätte die Prüfung auf »ist die Spalte leer?« statt auf
+»steht der Vermerk?« gesehen, fände sie bei **jedem** Start 4.057
+offene Zeilen und würfe das 194-Sekunden-`UPDATE` wieder an. Vorher
+war das eine Überlegung, jetzt ist es eine Messung.
+
+2593 Tests grün.
+
 ## Hier war Schluss (Stand 2026-12-02, Mittwoch) – vier Wochen die falsche Abfrage gemessen
 
 **Zwei Fassungen, beide aus Rückmeldungen.** Und der erste Befund des

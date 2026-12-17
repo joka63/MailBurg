@@ -207,13 +207,36 @@ _KOPF = """<!doctype html>
   /* **Die Vorschau rollt für sich.** Sonst schiebt eine lange Mail die
      Trefferliste aus dem Bild, und der nächste Klick beginnt mit
      Scrollen. Die Höhe richtet sich nach dem Fenster, nicht nach dem
-     Inhalt. */
+     Inhalt.
+
+     **Und sie läuft mit, wie die Postfachspalte daneben.** Das fehlte
+     ihr seit dem Tag, an dem es sie gibt – nur fiel es nicht auf,
+     weil die Seite bei jedem Klick ohnehin an den Anfang sprang und
+     die Vorschau damit immer im Blick war. Seit die Trefferliste ihre
+     Stelle hält (2026-12-03), bleibt die Seite unten stehen: Stephan
+     klickte eine Mail an, die Markierung sprang richtig um, und
+     rechts war nichts zu sehen – die Mail stand weit darüber.
+
+     *Wieder zwei Stellen, eine nachgezogen, die andere nicht* – der
+     ``aside`` ein paar Zeilen weiter unten hat sein ``sticky`` von
+     Anfang an. Die Korrektur an der Trefferliste hat diesen Mangel
+     nicht verursacht, sondern aufgedeckt.
+
+     ``top`` und ``max-height`` gehören zusammen: Was oben einen
+     Abstand von 1 rem hält, darf höchstens ``100vh - 2rem`` hoch
+     sein, sonst steht das untere Ende außerhalb des Fensters und der
+     letzte Absatz einer Mail ist nicht erreichbar. */
   .vorschau {{ border-left: 1px solid #d6dde8; padding-left: 1.5rem;
-               max-height: calc(100vh - 12rem); overflow-y: auto;
+               position: sticky; top: 1rem;
+               max-height: calc(100vh - 2rem); overflow-y: auto;
                min-width: 0; }}
+  /* Untereinander ist »mitlaufen« sinnlos: Die Vorschau steht dann
+     unter der Liste, und beides zugleich im Blick zu haben, geht auf
+     einem schmalen Bildschirm ohnehin nicht. */
   @media (max-width: 55rem) {{
     .vorschau {{ border-left: none; border-top: 1px solid #d6dde8;
-                 padding-left: 0; padding-top: 1rem; max-height: none; }}
+                 padding-left: 0; padding-top: 1rem; max-height: none;
+                 position: static; }}
   }}
   .vorschau h2 {{ margin: 0 0 .8rem; font-size: 1.15rem; }}
   .vorschau dl.kopf {{ margin-bottom: 1rem; font-size: .92rem; }}
@@ -223,6 +246,12 @@ _KOPF = """<!doctype html>
      sonst weiß niemand, wozu die Mail rechts gehört. */
   ol.treffer a.offen {{ background: rgba(198, 40, 40, .12);
                         box-shadow: inset 3px 0 0 var(--marke); }}
+  /* **Etwas Luft über der Sprungmarke.** Sonst klebt der angeklickte
+     Treffer nach dem Laden hart am oberen Fensterrand, und man sieht
+     nicht mehr, dass darüber noch Liste ist. Kein ``scroll-behavior:
+     smooth``: Eine Animation bei jedem Klick wäre ein Zappeln, kein
+     Gewinn. */
+  ol.treffer li {{ scroll-margin-top: 1.5rem; }}
   .vorschau .leer {{ padding: 1rem 0; }}
   /* **``min-width: 0`` auf beiden Seiten.** Ein Grid-Feld wird sonst
      nie schmaler als sein längstes unteilbares Wort - und eine
@@ -339,11 +368,200 @@ _KOPF = """<!doctype html>
     var a = e.target.closest ? e.target.closest("a") : null;
     if (a && a.host === location.host && !a.hasAttribute("download")) an();
   }}, true);
-  /* Zurück im Verlauf zeigt der Browser die Seite aus dem Zwischen-
-     speicher – dann stünde der Hinweis dort ohne Grund. */
-  window.addEventListener("pageshow", function () {{
+  function aus() {{
     if (zeiger) clearTimeout(zeiger);
     document.documentElement.classList.remove("sucht");
+  }}
+  /* Zurück im Verlauf zeigt der Browser die Seite aus dem Zwischen-
+     speicher – dann stünde der Hinweis dort ohne Grund. */
+  window.addEventListener("pageshow", aus);
+
+  /* **Die Stelle in der Trefferliste überlebt den Klick – genau.**
+
+     Die Sprungmarke `#t-…` an jeder Zeile tut das auch, aber nicht
+     genau: Sie rückt den angeklickten Treffer an den oberen Rand.
+     Im Fenster bleibt die Liste dagegen stehen, wo sie stand, und
+     wer beide Fassungen benutzt, erwartet im Browser dasselbe.
+     Stephans Entscheidung vom 2026-12-03, nachdem er die Marke
+     gesehen hatte.
+
+     **Die Marke bleibt trotzdem.** Sie ist die Grundlage: Ohne
+     JavaScript rückt sie den Treffer wenigstens ins Bild. Dieses
+     Stück legt sich nur darüber – ein Browser ohne Skripte verliert
+     die Genauigkeit, nicht die Funktion.
+
+     **Nur bei Treffer-Links.** Eine neue Suche, das Blättern und
+     jeder andere Weg sollen oben anfangen; erkennbar sind die
+     gemeinten Links an ihrem `#t-`. Aus demselben Grund wird beim
+     Laden nur wiederhergestellt, wenn die *Zieladresse* eine solche
+     Marke trägt.
+
+     **`sessionStorage` und nicht `localStorage`:** Die Stelle gilt
+     für diesen einen Tab und diese eine Sitzung. In zwei Fenstern
+     nebeneinander zu suchen ist der Normalfall in einem Archiv, und
+     das eine soll das andere nicht verschieben. Beim Schließen des
+     Tabs ist sie weg, und das ist richtig.
+
+     **Jeder Zugriff in `try`:** In privaten Fenstern und bei
+     gesperrten Speicherrechten wirft schon das Lesen. Eine Stelle
+     in einer Liste ist das nicht wert, dass daran eine Seite
+     zerbricht. */
+  var STELLE = "mailburg.stelle";
+  function trefferlink(a) {{
+    return a && a.hash && a.hash.lastIndexOf("#t-", 0) === 0;
+  }}
+  document.addEventListener("click", function (e) {{
+    var a = e.target.closest ? e.target.closest("a") : null;
+    if (!trefferlink(a)) return;
+    try {{
+      sessionStorage.setItem(STELLE, String(window.scrollY || 0));
+    }} catch (x) {{}}
+  }}, true);
+
+  /* **Nur die rechte Spalte tauschen, statt die Seite neu zu laden.**
+
+     Stephan am 2026-12-03, mit MailStore als Maßstab – die Software,
+     die seine Kollegen kennen:
+
+         Da ist es so, dass die linke Seite an der Position stehen
+         bleibt egal ob ich eine Mail von weiter oben oder unten
+         nehme. Und das "Fenster" auf der rechten Seite ist fix.
+         Deshalb bewegt sich da dann optisch nur im rechten Fenster
+         etwas.
+
+     Davor hieß jeder Klick: ganze Seite verwerfen, ganze Seite neu
+     zeichnen – Werkzeugleiste, Suchfeld, fünfzig Trefferzeilen,
+     Vorschau. *»Das sieht dann jedes mal aus wie ein Sekundenbruchteil
+     aus- und wieder angeschaltet und das ist nicht augenfreundlich
+     und sieht nicht professionell aus.«*
+
+     **Alle drei Befunde dieses Tages hatten dieselbe Wurzel:** Die
+     springende Liste, die unsichtbare Vorschau und die Mail, die in
+     der Mitte begann – jedes Mal, weil die Seite neu entstand. Die
+     ersten drei ließen sich einzeln flicken, das Flackern nicht:
+     Kein Kniff macht einen Seitenneuaufbau unsichtbar.
+
+     **Die Links bleiben echte Links.** Ohne JavaScript, mit
+     gedrückter Strg- oder Umschalttaste, mit der mittleren Maustaste
+     oder wenn irgendetwas schiefgeht, führt jeder von ihnen zur
+     vollen Seite wie bisher. Dieses Stück fängt nur den einfachen
+     Linksklick ab und holt, was sich wirklich ändert.
+
+     **Scheitert der Austausch, wird genavigiert** – lieber die
+     Seite neu als ein Klick, der nichts tut. Das deckt auch den
+     Fall ab, dass die Anmeldung abgelaufen ist: Dann kommt die
+     Anmeldeseite zurück, in der es keine ``.vorschau`` gibt, und
+     der Browser geht den gewöhnlichen Weg dorthin. */
+  function kennung(url) {{
+    var teil = url.split("zeigen=")[1];
+    return teil ? teil.split("&")[0].split("#")[0] : "";
+  }}
+  function markieren(url) {{
+    var alt = document.querySelector("ol.treffer a.offen");
+    if (alt) alt.classList.remove("offen");
+    var welche = kennung(url);
+    if (!welche) return;
+    var neu = document.querySelector(
+      'ol.treffer a[href*="zeigen=' + welche + '"]');
+    if (neu) neu.classList.add("offen");
+  }}
+  function nur_rechts(url, merken) {{
+    return fetch(url, {{credentials: "same-origin"}})
+      .then(function (antwort) {{
+        if (!antwort.ok) throw new Error(String(antwort.status));
+        return antwort.text();
+      }})
+      .then(function (text) {{
+        var frisch = new DOMParser()
+          .parseFromString(text, "text/html").querySelector(".vorschau");
+        var bisher = document.querySelector(".vorschau");
+        if (!frisch || !bisher) throw new Error("keine Vorschau");
+        bisher.replaceWith(frisch);
+        markieren(url);
+        if (merken) history.pushState(null, "", url);
+        aus();
+      }})
+      .catch(function () {{ location.href = url; }});
+  }}
+  function tauschbar(e, a) {{
+    /* **Ein schlichter Linksklick, sonst nichts.** Strg und die
+       mittlere Taste öffnen einen neuen Tab, Umschalt ein neues
+       Fenster – wer das tut, will die ganze Seite und nicht eine
+       halbe. Und was ein anderer Horcher schon behandelt hat,
+       fasst dieser nicht mehr an. */
+    return trefferlink(a) && !e.defaultPrevented && e.button === 0
+      && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+  }}
+  if (window.fetch && window.DOMParser && window.history
+      && history.pushState && Element.prototype.replaceWith) {{
+    document.addEventListener("click", function (e) {{
+      var a = e.target.closest ? e.target.closest("a") : null;
+      if (!tauschbar(e, a)) return;
+      e.preventDefault();
+      nur_rechts(a.href, true);
+    }});
+    /* Der Zurück-Knopf tauscht ebenso zurück – nur ohne neuen
+       Eintrag im Verlauf, den gibt es ja schon. */
+    window.addEventListener("popstate", function () {{
+      if (document.querySelector(".vorschau")) nur_rechts(location.href, false);
+    }});
+  }}
+  document.addEventListener("DOMContentLoaded", function () {{
+    /* **Eine neu geöffnete Mail fängt oben an.**
+
+       Stephan am 2026-12-03, nachdem die Liste ihre Stelle hielt:
+       *»Man muss bei jeder Mail mit der Maus auf der rechten Seite
+       nach oben gehen!«* Oben fehlten Betreff und Absender – die
+       Anzeige begann mitten in den Kopfzeilen.
+
+       Der Browser überträgt die Rollposition der rechten Spalte von
+       der vorigen Mail auf die neue: Die Seite sieht für ihn gleich
+       aus, nur mit anderem Inhalt darin. Vorher fiel das nicht auf,
+       weil ohnehin alles von vorn begann.
+
+       **Das steht vor allem anderen in diesem Handler** – es gilt
+       immer, auch wenn keine Stelle gemerkt wurde und auch nach
+       einer neuen Suche. Wer eine Mail öffnet, will sie von oben
+       lesen; es gibt keinen Fall, in dem das falsch wäre. */
+    var mail = document.querySelector(".vorschau");
+    if (mail) mail.scrollTop = 0;
+
+    /* Erst holen, dann sofort löschen: Die Stelle gilt für diesen
+       einen Sprung. Bliebe sie stehen, versetzte sie später eine
+       Seite, zu der sie nicht gehört. */
+    var wert = null;
+    try {{
+      wert = sessionStorage.getItem(STELLE);
+      sessionStorage.removeItem(STELLE);
+    }} catch (x) {{ return; }}
+    if (wert === null) return;
+    if (location.hash.lastIndexOf("#t-", 0) !== 0) return;
+    var y = parseInt(wert, 10);
+    /* Nach einem Abruf kann die Liste kürzer geworden sein; dann
+       scrollt der Browser ohnehin nur bis zum Ende. */
+    if (y >= 0) window.scrollTo(0, y);
+
+    /* **Und der gewählte Treffer muss im Bild sein.** Stephans
+       Begründung für die genaue Stelle, am 2026-12-03:
+
+           Ich suche von einem Kunden eine Mail, finde aber bei der
+           Suche 40 Mails, dann möchte ich auf der linken Seite
+           immer sehen in welcher Mail ich mich befinde um dann die
+           nächste zu nehmen und so chronologisch vorzugehen!
+
+       Die Stelle allein genügt dafür nicht: Wer den untersten
+       sichtbaren Treffer anklickt, bekommt ihn danach zwar an
+       dieselbe Stelle – aber halb abgeschnitten am Rand, und die
+       Markierung sieht man nicht. Dann ist die Frage »wo bin ich«
+       wieder offen, obwohl die Liste stillstand.
+
+       `block: "nearest"` rückt nur so weit, wie nötig: Steht der
+       Treffer schon im Bild, geschieht gar nichts. Das ist der
+       Unterschied zur Sprungmarke, die ihn immer nach oben zieht. */
+    var gewaehlt = document.querySelector("ol.treffer a.offen");
+    if (gewaehlt && gewaehlt.scrollIntoView) {{
+      gewaehlt.scrollIntoView({{block: "nearest"}});
+    }}
   }});
 }})();
 </script>
@@ -486,9 +704,20 @@ def werkzeugleiste(hier: str, ausdruck: str = "", zusatz=()) -> str:
     ]
 
     stuecke = []
-    for ziel, symbol, wort, warum in eintraege:
+    for eintrag in eintraege:
+        ziel, symbol, wort, warum = eintrag[:4]
+        # **Ein fünftes Feld, und es ist freiwillig.** Nur Einträge,
+        # hinter denen wirklich eine Datei steht, setzen es. Ohne
+        # ``download`` hält der Browser so einen Link für eine
+        # Navigation: Er verlässt die Seite, holt die Datei und
+        # kehrt um – siehe ``_anhangsliste``. **Nicht pauschal
+        # setzen:** »Im Mailprogramm öffnen« liefert absichtlich
+        # ``inline`` aus, damit das Betriebssystem die Nachricht an
+        # Outlook oder Thunderbird gibt. Ein ``download`` dort nähme
+        # dem Knopf genau seinen Zweck.
+        laden = " download" if len(eintrag) > 4 and eintrag[4] else ""
         stuecke.append(
-            f'<a href="{ziel}" title="{html.escape(warum)}">'
+            f'<a href="{ziel}" title="{html.escape(warum)}"{laden}>'
             f"{_symbol(symbol)}<span>{html.escape(wort)}</span></a>"
         )
     return f'<nav class="werkzeuge">{"".join(stuecke)}</nav>'
@@ -957,8 +1186,17 @@ def _zeile(treffer, ausdruck: str = "", seite_nr: int = 1,
     klammer = ' <span class="klammer">📎</span>' if treffer.has_attachments else ""
     betreff = treffer.subject or "(ohne Betreff)"
     jetzt = ' class="offen"' if treffer.hash == offen else ""
+    # **Die Sprungmarke hält die Liste an Ort und Stelle.** Ein Klick
+    # lädt die ganze Seite neu – das ist der Entwurf, und er bleibt –,
+    # und der Browser beginnt eine neue Seite oben. Wer bei Treffer 40
+    # war, scrollte danach wieder dorthin. Mit ``#t-…`` im Ziel und
+    # derselben Marke an der Zeile rückt der Browser genau diesen
+    # Treffer ins Bild, ohne JavaScript und ohne Zutun.
+    marke = f"t-{treffer.hash[:16]}"
     return (
-        f'<li><a href="{_suchadresse(ausdruck, seite_nr, treffer.hash)}"{jetzt}>'
+        f'<li id="{marke}">'
+        f'<a href="{_suchadresse(ausdruck, seite_nr, treffer.hash)}#{marke}"'
+        f"{jetzt}>"
         f'<span class="wer">{html.escape(absender)}</span>'
         f'<span class="wann">{html.escape(datum)}</span>'
         f'<span class="was">{html.escape(betreff)}{klammer}</span>'
@@ -1166,7 +1404,7 @@ def _vorschauspalte(teile) -> str:
 <p class="wege">
    <a href="/nachricht/{kennung}">Ganze Seite</a>
    <a href="/nachricht/{kennung}/oeffnen">Im Mailprogramm öffnen</a>
-   <a href="/nachricht/{kennung}/datei">Als Datei speichern (.eml)</a>
+   <a href="/nachricht/{kennung}/datei" download>Als Datei speichern (.eml)</a>
 </p>
 <hr>
 <pre class="text">{html.escape(teile.text)}</pre>
@@ -1182,11 +1420,36 @@ def _kopfzeilen(kopf: dict[str, Any]) -> str:
 
 
 def _anhangsliste(anhaenge, kennung: str) -> str:
-    """Die Anhänge zum Herunterladen, mit Name und Größe."""
+    """Die Anhänge zum Herunterladen, mit Name und Größe.
+
+    **Mit ``download``, und das ist kein Schönheitsfehler gewesen.**
+    Ohne das Attribut hält der Browser den Link für eine Navigation:
+    Er verlässt die Seite, fragt den Anhang ab, bekommt vom Server
+    ``Content-Disposition: attachment`` – und lädt doch nur herunter.
+    Die Reise war umsonst, aber die Seite ist durch sie hindurch; was
+    danebenstand, steht wieder am Anfang.
+
+    Stephan am 2026-12-03: *»wenn ich dann auf die rechte Seite
+    klicke, weil dort eine pdf drin ist, die öffnen möchte, dann
+    scrollt die linke Leiste wieder ganz nach oben«* – und damit ist
+    die Stelle in der Trefferliste weg, an der er gerade war.
+
+    **Die Funktion ändert sich nicht.** Der Anhang kommt ohnehin
+    immer als Download: ``lesen.py`` setzt ``attachment`` und
+    ``application/octet-stream``, damit kein fremdes HTML im Kontext
+    dieses Dienstes läuft. ``download`` sagt dem Browser nur vorher,
+    was er nachher sowieso erfährt – und erspart ihm die Navigation.
+
+    Dass es so gemeint war, steht schon im Skript des Rahmens: Es
+    schaltet den Hinweis »MailBurg sucht …« bei jedem Klick auf einen
+    eigenen Link ein, **außer bei einem mit ``download``**. Für
+    Anhänge blitzte er also auf, obwohl nichts gesucht wurde.
+    """
     if not anhaenge:
         return ""
     stuecke = "".join(
-        f'<li><a href="/nachricht/{html.escape(kennung)}/anhang/{nummer}">'
+        f'<li><a href="/nachricht/{html.escape(kennung)}/anhang/{nummer}"'
+        f' download="{html.escape(stueck.filename or f"anhang-{nummer + 1}")}">'
         f"{html.escape(stueck.filename or f'Anhang {nummer + 1}')}</a>"
         f"<span> · {html.escape(sprache.groesse(stueck.size))}</span></li>"
         for nummer, stueck in enumerate(anhaenge)
@@ -1299,7 +1562,7 @@ def nachricht(benutzer, kopf: dict[str, Any], text: str, kennung: str,
         (f"/nachricht/{kennung}/oeffnen", "brief", "Im Mailprogramm",
          "Die Nachricht an Outlook oder Thunderbird übergeben"),
         (f"/nachricht/{kennung}/datei", "ablegen", "Als Datei",
-         "Als .eml speichern – unverändert, Byte für Byte"),
+         "Als .eml speichern – unverändert, Byte für Byte", True),
     )
     return _rahmen(f"{kopf.get('Betreff', 'Nachricht')} – MailBurg", f"""
 {werkzeugleiste(f"/nachricht/{kennung}", zusatz=wege_oben)}
@@ -1310,7 +1573,8 @@ def nachricht(benutzer, kopf: dict[str, Any], text: str, kennung: str,
 {anhangsliste}
 <p class="wege">
    <a href="/nachricht/{html.escape(kennung)}/oeffnen">Im Mailprogramm öffnen</a>
-   <a href="/nachricht/{html.escape(kennung)}/datei">Als Datei speichern (.eml)</a>
+   <a href="/nachricht/{html.escape(kennung)}/datei" download>Als Datei
+      speichern (.eml)</a>
 </p>
 <hr>
 <pre class="text">{html.escape(text)}</pre>
