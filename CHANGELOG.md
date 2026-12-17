@@ -9,6 +9,163 @@ die Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.9.4] – 2026-12-17
+
+### Behoben
+
+- **Die Trefferliste sprang an den Anfang, sobald man einen Anhang
+  öffnete.** Stephan am 03.12.2026: *»wenn ich dann auf die rechte
+  Seite klicke, weil dort eine pdf drin ist, die öffnen möchte, dann
+  scrollt die linke Leiste wieder ganz nach oben«* — bei 595.000
+  Mails und fünfzig Treffern je Seite sucht man seine Stelle danach
+  von Hand wieder.
+
+  **Dem Anhang-Link fehlte `download`.** Der Browser hielt ihn
+  deshalb für eine Navigation: Er verließ die Seite, fragte den
+  Anhang ab, bekam vom Server `Content-Disposition: attachment` — und
+  lud doch nur herunter. Die Reise war umsonst, aber die Seite war
+  durch sie hindurch.
+
+  **An der Funktion ändert sich nichts**, denn ein Anhang kommt
+  ohnehin immer als Download; der Dienst setzt `attachment` und
+  `application/octet-stream`, damit kein fremdes HTML in seinem
+  Kontext läuft. Das Attribut sagt dem Browser nur vorher, was er
+  nachher sowieso erfährt.
+
+  *Dass es so gemeint war, stand schon im Skript der Oberfläche:* Es
+  zeigt »MailBurg sucht …« bei jedem Klick auf einen eigenen Link,
+  **außer bei einem mit `download`**. Für Anhänge blitzte der Hinweis
+  also auf, obwohl nichts gesucht wurde — auch das ist jetzt weg.
+
+  Dasselbe galt für **»Als Datei speichern (.eml)«**, an beiden
+  Stellen, an denen der Knopf steht. **Nicht** dagegen für »Im
+  Mailprogramm öffnen«: Der liefert absichtlich `inline` aus, damit
+  das Betriebssystem die Nachricht an Outlook oder Thunderbird
+  übergibt. Ein `download` hätte dort genau den Zweck des Knopfes
+  zerstört und die Mail stattdessen in den Download-Ordner gelegt.
+
+  **Nur die Weboberfläche ist betroffen.** Die Fassung mit eigenem
+  Fenster kennt das Problem nicht: Dort ist die Trefferliste ein
+  Qt-Element, das seine Stelle behält — es wird ja keine Seite neu
+  geladen.
+
+- **Ein Suchausdruck aus der einfachen Suche überlebt den Umzug in die
+  ausführliche.** Wer `"Elementanfrage über HaBeFa"` dort hineinkopierte,
+  bekam andere Treffer als in der einfachen Suche: Die Maske setzte noch
+  einmal Anführungszeichen darum, und aus der einen Phrase wurden drei
+  einzeln mit UND verknüpfte Wörter.
+
+  **Nichts davon stürzte ab** — es kamen Treffer, nur die falschen: 328
+  statt 316. Eine Phrase verlangt die Wörter direkt hintereinander und
+  kann deshalb nie gleich viele Treffer liefern wie ein einzelnes Wort
+  daraus. Dass beide Suchen dieselbe Zahl meldeten, war der Hinweis —
+  und er kam von Stephan aus dem Firmenarchiv.
+
+  *In einem Archiv ist eine zu lange Trefferliste genauso unbrauchbar
+  wie eine zu kurze, und man sieht ihr nichts an.*
+
+- **Beim Wechsel der Mail wird nur noch die rechte Spalte getauscht.**
+  Vorher lud jeder Klick die ganze Seite neu — Werkzeugleiste,
+  Suchfeld, fünfzig Trefferzeilen, Vorschau. Stephan: *»Das sieht
+  dann jedes mal aus wie ein Sekundenbruchteil aus- und wieder
+  angeschaltet und das ist nicht augenfreundlich und sieht nicht
+  professionell aus.«*
+
+  Maßstab ist MailStore, das die Mitarbeiter kennen: *»Die linke
+  Seite bleibt an der Position stehen … und das Fenster auf der
+  rechten Seite ist fix. Deshalb bewegt sich da dann optisch nur im
+  rechten Fenster etwas.«* Genau so verhält sich die Weboberfläche
+  jetzt auch.
+
+  **Die Links bleiben echte Links.** Ohne JavaScript, mit Strg oder
+  Umschalt, mit der mittleren Maustaste oder wenn etwas schiefgeht,
+  führt jeder von ihnen zur vollen Seite wie bisher — auch dann,
+  wenn die Anmeldung abgelaufen ist. Abgefangen wird nur der
+  schlichte Linksklick.
+
+- **Die Vorschau läuft jetzt mit.** Sie beginnt am Seitenanfang und
+  ist nur bildschirmhoch; wer weit unten in der Liste eine Mail
+  anklickte, sah rechts nichts mehr — die Mail stand weit darüber.
+
+  **Das fehlte ihr, seit es sie gibt.** Nur fiel es nie auf: Die Seite
+  sprang bei jedem Klick an den Anfang, und damit war die Vorschau
+  immer im Blick. Erst dadurch, dass die Trefferliste ihre Stelle
+  hält, wurde der Mangel sichtbar. *Die Postfachspalte links hat ihr
+  `sticky` von Anfang an — wieder zwei Stellen, eine nachgezogen, die
+  andere nicht.*
+
+- **Und auch der Klick auf einen Treffer hält die Stelle — genau.**
+  Er lädt die Seite neu, und eine neue Seite beginnt oben.
+
+  Stephans Begründung, warum eine Sprungmarke allein nicht genügt:
+  *»Ich suche von einem Kunden eine Mail, finde aber bei der Suche 40
+  Mails, dann möchte ich auf der linken Seite immer sehen in welcher
+  Mail ich mich befinde um dann die nächste zu nehmen und so
+  chronologisch vorzugehen!«* Wer so arbeitet, braucht die Nachbarn
+  in **beide** Richtungen — eine Marke zöge den Treffer nach oben und
+  nähme ihm die Mails davor.
+
+  Deshalb zwei Lagen. **Ohne JavaScript** trägt jede Zeile eine
+  Sprungmarke, auf die ihr eigener Link zeigt; der Treffer kommt
+  wenigstens ins Bild. **Mit JavaScript** wird die Stelle genau
+  wiederhergestellt, und falls der gewählte Treffer dabei am Rand
+  abgeschnitten wäre, rückt er hinein — aber nur so weit wie nötig.
+  Ein Browser ohne Skripte verliert die Genauigkeit, nicht die
+  Funktion.
+
+  Geprüft wird das Skript, indem es **ausgeführt** wird, nicht indem
+  im HTML nach Text gesucht wird.
+
+- **Die Trefferliste war nicht mehr chronologisch sortiert** – ein
+  Regressionsfehler der Fassung 1.9.0.
+
+  Stephan am 03.12.2026: *»Warum sind bei der Suche die Mails nicht
+  mehr chronologisch aufgeführt?«* Nachgesehen im Firmenarchiv: Von
+  595.701 Mails hatten **221** ein Sortierdatum – genau die, die nach
+  der Aktualisierung neu hereinkamen. Der ganze Altbestand stand auf
+  NULL, und dann zeigt SQLite die Einfügereihenfolge.
+
+  **Die Ursache ist eine Eigenheit von Pythons `sqlite3`.** Es eröffnet
+  eine Transaktion nur vor `INSERT`, `UPDATE` und `DELETE` – nicht vor
+  DDL. Nachgestellt: Nach `ALTER TABLE` ist `db.in_transaction` falsch,
+  nach dem `UPDATE` wahr. Die neue Spalte ist also schon
+  festgeschrieben, während das Füllen noch läuft. Wird der Dienst in
+  diesem Fenster gestoppt – und bei einem 7,26-GB-Index ist es
+  minutenlang offen –, rollt SQLite **nur das Füllen** zurück. Übrig
+  bleibt eine leere Spalte. Genau das geschah am 01.12. auf dem
+  Firmenserver, als die Migration wie ein Hänger aussah und der Dienst
+  neu gestartet wurde.
+
+  **Und die Prüfung sah genau darauf.** Sie fragte »gibt es die
+  Spalte?«; die Antwort war ja, also lief das Füllen nie wieder an.
+  Ein einmaliger Abbruch war damit endgültig – ohne Fehlermeldung, ohne
+  zweite Chance, nur eine Trefferliste in willkürlicher Ordnung.
+
+  **Erledigt ist eine Nachrüstung jetzt erst, wenn sie vermerkt ist.**
+  Spalte anlegen, füllen und vermerken liegen in einer Transaktion:
+  Bricht es ab, ist auch die Spalte wieder weg und alles läuft beim
+  nächsten Start erneut. Der Vermerk, nicht die Spalte, ist das
+  Zeugnis.
+
+  **Wer die 1.9.0 ohne Zwischenfall eingespielt hat, merkt nichts.**
+  Dort greift das Nachfüllen dank `WHERE sortdatum IS NULL` auf keine
+  einzige Zeile zu und ist sofort fertig, statt eine halbe Million
+  Zeilen ein zweites Mal zu schreiben.
+
+  **Wer nachfüllen muss, sollte wissen, wie lange es dauert.** Am
+  Firmenarchiv gemessen – 7,26 GB, 595.702 Zeilen, Windows Server
+  2025, Dienst angehalten: **194 Sekunden.** 591.645 Mails bekamen
+  ein Sortierdatum; 4.057 blieben ohne, weil sie keine
+  `Date:`-Kopfzeile tragen. Für die gibt es nichts zu setzen – ein
+  erfundenes Datum wäre in einem Archiv eine Verfälschung.
+
+- **Eine gescheiterte Indexprüfung ließ die Datenbank offen.** Wirft
+  das Einrichten – bei veraltetem Index, zu altem SQLite oder einer
+  abgebrochenen Nachrüstung –, gab es kein Objekt mehr, an dem jemand
+  `close()` hätte rufen können. Unter Windows ist eine offene
+  SQLite-Datei gesperrt; aus dieser Ecke kamen die `WinError 32` beim
+  Aufräumen der Testordner.
+
 ## [1.9.3] – 2026-12-02
 
 ### Behoben

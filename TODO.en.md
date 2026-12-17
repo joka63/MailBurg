@@ -172,6 +172,147 @@ something quietly. Not one would have surfaced on its own.
   gh workflow run Tests --ref main -f breit=true
   ```
 
+### Only the right-hand column changes now (2026-12-03, evening)
+
+- [x] **Every click reloaded the whole page – that was the root of
+  all of it.** Stephan described it as the screen being switched off
+  and on again for a fraction of a second: not easy on the eyes, and
+  not professional-looking.
+
+  The yardstick is MailStore, which the staff use in parallel: the
+  list on the left stays put, the pane on the right is fixed, and
+  only its content changes. The web interface now behaves the same
+  way — a click swaps out just the `.vorschau`; nothing on the left
+  is touched.
+
+  **The links stay real links.** Ctrl-click, middle click, shift, no
+  JavaScript, a failed fetch or an expired session — each one gets
+  the full page as before. Only the plain left click is intercepted.
+
+- [x] **Two follow-on bugs, both previously invisible.** The preview
+  was missing `position: sticky` (since the day it existed), and the
+  browser carried its scroll position over from the previous mail.
+  Both only surfaced once the list stopped jumping. *A fix that
+  exposes a flaw did not cause it — but to the user it looks the
+  same.*
+
+- [x] **The test driver checks the script by running it**, 17 cases
+  with `node`. Rewritten rather than patched — and that turned up a
+  bug in the driver itself: a stub element was missing a method, and
+  one case promptly reported 0 instead of 1.
+
+### The hit list jumped to the top when opening an attachment (2026-12-03)
+
+- [x] **The attachment link was missing `download`.** Stephan: opening
+  a PDF from the preview sent the list on the left back to the very
+  top – with 595,000 messages and fifty hits per page, you then hunt
+  for your place by hand.
+
+  The browser treated the link as a navigation: it left the page,
+  requested the attachment, received `Content-Disposition:
+  attachment` and merely downloaded after all. **The trip was
+  pointless, but the page had been through it.**
+
+  *That this was the intent was written in our own script:* it shows
+  »MailBurg sucht …« on every click on an internal link, **except one
+  with `download`**. The exception was planned; the attachments
+  simply never got the attribute – which is also why the hint
+  flashed there for no reason.
+
+  **Nothing about the behaviour changes:** an attachment always comes
+  as a download anyway, the service sets `attachment` and
+  `application/octet-stream`.
+
+- [x] **And clicking a hit now keeps your place too – exactly.**
+  Stephan's reason why an anchor alone is not enough: going through
+  40 hits for one customer, he needs to see *which* mail he is on in
+  order to take the next one. That needs neighbours in **both**
+  directions; an anchor would pull the hit to the top.
+
+  **Two layers:** without JavaScript the anchor, with JavaScript the
+  exact position from `sessionStorage`. A browser without scripts
+  loses the precision, not the function.
+
+  **The reason uncovered a second flaw:** clicking the bottom-most
+  visible hit returns it to the same spot – but clipped at the edge,
+  with the highlight out of sight. The script therefore nudges it
+  into view afterwards, with `block: "nearest"`. *Asking what would
+  have yielded »yes, exactly«; asking why found more.*
+
+  The script is checked by **running** it (`node`), not by searching
+  the HTML – `tests/skript_ausfuehren.js`.
+
+- [x] **»Save as file (.eml)« had the same flaw**, in both places
+  the button appears. **Not** »Open in mail program«: that one
+  deliberately serves `inline` so the operating system hands the
+  message to Outlook or Thunderbird – a `download` there would have
+  destroyed its very purpose. *A blanket fix would have broken one
+  function to repair another.*
+
+- [x] **Only the web interface is affected.** In the desktop version
+  the hit list is a Qt widget that keeps its place. That is also the
+  yardstick: anyone using both expects the browser to behave like
+  the window.
+
+- [x] **Asking back saved the fix.** Stephan's first description was
+  ambiguous; instead of building, I stated how I had understood it.
+  The answer described a different sequence – had I guessed, I would
+  have touched only the hit rows and missed the attachment link, the
+  very place he meant.
+
+### The hit list was no longer sorted (2026-12-03)
+
+- [x] **A regression from 1.9.0, unnoticed in production for two
+  days.** Stephan: *»Warum sind bei der Suche die Mails nicht mehr
+  chronologisch aufgeführt?«* – why are search results no longer in
+  chronological order? Measured: of 595,701 messages, **221** had a
+  sort date – exactly the ones fetched after the upgrade.
+
+  **The cause is a quirk of Python's `sqlite3`:** it opens a
+  transaction only before `INSERT`, `UPDATE` and `DELETE`, never
+  before DDL. Reproduced – after `ALTER TABLE`, `in_transaction` is
+  false; after the `UPDATE`, true. So the column was already
+  committed while the backfill was still running; the service restart
+  on 2026-12-01 fell into that window and rolled back the backfill
+  only.
+
+  **And the check looked at the column, not at its contents.** The
+  column was there, so the backfill never ran again. A single abort
+  was final – no error message, no second chance.
+
+  **Fixed with a marker written inside the same transaction:** if it
+  aborts, the column is gone too and everything runs again. *The
+  marker, not the column, is the record.*
+
+  **Backfilled the same evening**, with the service stopped:
+  `(595702, 591645) 194 seconds`. That is the honest figure for the
+  same work that looked like a hang on 2026-12-01 – it replaces the
+  0.7 seconds from the toy dataset. *The lesson was never »quote no
+  numbers«, but »quote no numbers from data that does not look like
+  reality«.*
+
+  **4,057 messages stayed without a sort date**, and rightly so: they
+  carry no `Date:` header. Incidentally they prove, on the real
+  thing, why the marker is needed – a check for »is the column
+  empty?« would find 4,057 open rows on every start and fire off the
+  194-second `UPDATE` again.
+
+  **The lesson:** a migration that takes minutes has to treat being
+  aborted as the normal case, not the exception. Nobody waits minutes
+  in front of an apparently hung server without eventually pressing
+  Ctrl-C – that is foreseeable and belongs in the design.
+
+  **And that this time the check was a measurement**, not a reading
+  of the source. Two numbers from the live database – `COUNT(*)` and
+  `COUNT(sortdatum)` – settled in one go what the source could not
+  show. Same lesson as 2026-12-02, applied a day later instead of
+  four weeks later.
+
+- [x] **Side finding: a failed index check left the database open.**
+  If setup throws, no object remains for anyone to call `close()` on.
+  On Windows an open SQLite file is locked – that is where the
+  `WinError 32` on test-directory cleanup came from.
+
 ### From the second day of running the 1.9 series (2026-12-02)
 
 Two releases, both from feedback – **neither from a test.**
